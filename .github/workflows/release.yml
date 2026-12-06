@@ -74,6 +74,7 @@ jobs:
           New-Item -ItemType Directory -Force $proj | Out-Null
           function Last-Call { (Get-Content "$env:RUNNER_TEMP\claude-call.txt" -Raw).Trim() }
           $bin = Join-Path $env:LOCALAPPDATA 'cc-win-tools\bin'
+          $env:Path = ($env:Path -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'cw.exe')) }) -join ';'
 
           Get-Content .\install.ps1 -Raw | Invoke-Expression
           Assert (Get-Command cw -ErrorAction SilentlyContinue) 'cw is available right after install'
@@ -101,6 +102,7 @@ jobs:
           New-Item -ItemType Directory -Force $proj | Out-Null
           function Last-Call { (Get-Content "$env:RUNNER_TEMP\claude-call.txt" -Raw).Trim() }
           $bin = Join-Path $env:LOCALAPPDATA 'cc-win-tools\bin'
+          $env:Path = ($env:Path -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'cw.exe')) }) -join ';'
 
           .\install.ps1
           Assert (Get-Command cw -ErrorAction SilentlyContinue) 'cw is available right after install'
