@@ -121,7 +121,36 @@
         $dest = Join-Path $Root $d.Dest
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
         Write-Host "  downloading $($d.Url) ..."
-        Save-Url $d.Url $dest
+        # Optional: Sha256Url (a "<hash>  <name>" file) to verify, Unzip (the file to take out of a zip).
+        $file = if ($d.Unzip) { Join-Path $env:TEMP ("cc-win-tools-" + [guid]::NewGuid() + '.zip') } else { $dest }
+        Save-Url $d.Url $file
+        try {
+            if ($d.Sha256Url) {
+                # Release assets come back as bytes (application/octet-stream).
+                $content = (Invoke-WebRequest -UseBasicParsing -Uri $d.Sha256Url).Content
+                if ($content -is [byte[]]) { $content = [Text.Encoding]::ASCII.GetString($content) }
+                $expected = ($content.Trim() -split '\s+')[0]
+                $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash
+                if ($actual -ne $expected) {
+                    Remove-Item -LiteralPath $file -Force
+                    throw "[$Name] checksum mismatch for $($d.Url)"
+                }
+                Write-Step 'checksum verified'
+            }
+            if ($d.Unzip) {
+                $tmpDir = "$file.d"
+                Expand-Archive -LiteralPath $file -DestinationPath $tmpDir -Force
+                $inner = Get-ChildItem -LiteralPath $tmpDir -Recurse -File -Filter $d.Unzip | Select-Object -First 1
+                if (-not $inner) { throw "[$Name] $($d.Unzip) not found in $($d.Url)" }
+                Copy-Item -LiteralPath $inner.FullName -Destination $dest -Force
+                try { Unblock-File -LiteralPath $dest } catch { }
+            }
+        } finally {
+            if ($d.Unzip) {
+                Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath "$file.d" -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
         Write-Step "$($d.Dest) -> $Root"
     }
 

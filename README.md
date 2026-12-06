@@ -46,7 +46,7 @@ irm https://raw.githubusercontent.com/ayii0111/cw-win/main/uninstall.ps1 | iex
 
 ## 安裝了什麼
 
-- 檔案放在 `%LOCALAPPDATA%\cc-win-tools\`，指令在共用的 `bin\` 資料夾（cl / cc / cr / cw 共用）
+- 檔案放在 `%LOCALAPPDATA%\cc-win-tools\`，指令在共用的 `bin\` 資料夾（cl / cc / cr / cw / cs 共用）
 - 把 `bin\` 加進使用者 PATH，**不會**修改 PowerShell 設定檔（`$PROFILE`）
 - 若執行原則（execution policy）不允許執行本機 `.ps1`，會把 CurrentUser 範圍設為 `RemoteSigned`
 - 移除時只刪除本工具的檔案；`bin\` 清空後才會從 PATH 移除。執行原則不會改回
