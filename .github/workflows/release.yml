@@ -45,11 +45,13 @@ jobs:
       fail-fast: false
       matrix:
         shell: [powershell, pwsh]   # Windows PowerShell 5.1 and PowerShell 7
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Parse all scripts (${{ matrix.shell }})
-        shell: ${{ matrix.shell }}
         run: |
           $bad = 0
           foreach ($f in Get-ChildItem -Filter *.ps1) {
@@ -60,7 +62,6 @@ jobs:
           if ($bad) { throw "$bad parse error(s)" }
 
       - name: Install with irm | iex, test, uninstall (${{ matrix.shell }})
-        shell: ${{ matrix.shell }}
         run: |
           $ErrorActionPreference = 'Stop'
           function Assert($ok, $msg) { if (-not $ok) { throw "ASSERT FAILED: $msg" } }
@@ -88,7 +89,6 @@ jobs:
           Assert ($userPath -notlike "*cc-win-tools*") 'user PATH cleaned'
 
       - name: Install from file (.\install.ps1), test, uninstall (${{ matrix.shell }})
-        shell: ${{ matrix.shell }}
         run: |
           $ErrorActionPreference = 'Stop'
           function Assert($ok, $msg) { if (-not $ok) { throw "ASSERT FAILED: $msg" } }
