@@ -1,0 +1,113 @@
+name: Release
+
+# Push a `v*` tag (or run manually with a tag name) to build cw.exe from
+# ayii0111/ccview and publish it as the release asset install.ps1 downloads.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to create (e.g. v1.0.1)
+        required: true
+      ccview_ref:
+        description: ccview branch, tag or commit to build
+        default: main
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ayii0111/ccview
+          ref: ${{ inputs.ccview_ref || 'main' }}
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      # baseline: runs on older x64 CPUs without AVX2
+      - run: bun build --compile --target=bun-windows-x64-baseline dist/index.js --outfile cw.exe
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          src="ayii0111/ccview@$(git rev-parse --short HEAD)"
+          gh release create "$TAG" cw.exe --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes "Built from $src"
+
+  test:
+    needs: release
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]   # Windows PowerShell 5.1 and PowerShell 7
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse all scripts (${{ matrix.shell }})
+        shell: ${{ matrix.shell }}
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem -Filter *.ps1) {
+            $errs = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errs)
+            foreach ($e in $errs) { Write-Host "$($f.Name): $e"; $bad++ }
+          }
+          if ($bad) { throw "$bad parse error(s)" }
+
+      - name: Install with irm | iex, test, uninstall (${{ matrix.shell }})
+        shell: ${{ matrix.shell }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Assert($ok, $msg) { if (-not $ok) { throw "ASSERT FAILED: $msg" } }
+          # Fake claude: records its working directory and arguments.
+          $fake = Join-Path $env:RUNNER_TEMP 'fakebin'
+          New-Item -ItemType Directory -Force $fake | Out-Null
+          Set-Content -Encoding ASCII "$fake\claude.cmd" "@echo %CD%^|%*> `"$env:RUNNER_TEMP\claude-call.txt`""
+          $env:Path = "$fake;$env:Path"
+          $proj = Join-Path $env:RUNNER_TEMP 'proj dir'
+          New-Item -ItemType Directory -Force $proj | Out-Null
+          function Last-Call { (Get-Content "$env:RUNNER_TEMP\claude-call.txt" -Raw).Trim() }
+          $bin = Join-Path $env:LOCALAPPDATA 'cc-win-tools\bin'
+
+          Get-Content .\install.ps1 -Raw | Invoke-Expression
+          Assert (Get-Command cw -ErrorAction SilentlyContinue) 'cw is available right after install'
+
+          $exe = Join-Path $bin 'cw.exe'
+          Assert ((Get-Item $exe).Length -gt 1000000) 'cw.exe downloaded'
+          Assert ((Get-Command cw).Source -eq $exe) 'cw resolves to cw.exe'
+
+          Get-Content .\uninstall.ps1 -Raw | Invoke-Expression
+          Assert (-not (Get-Command cw -ErrorAction SilentlyContinue)) 'cw removed'
+          Assert (-not (Test-Path $bin)) 'bin folder removed'
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          Assert ($userPath -notlike "*cc-win-tools*") 'user PATH cleaned'
+
+      - name: Install from file (.\install.ps1), test, uninstall (${{ matrix.shell }})
+        shell: ${{ matrix.shell }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Assert($ok, $msg) { if (-not $ok) { throw "ASSERT FAILED: $msg" } }
+          # Fake claude: records its working directory and arguments.
+          $fake = Join-Path $env:RUNNER_TEMP 'fakebin'
+          New-Item -ItemType Directory -Force $fake | Out-Null
+          Set-Content -Encoding ASCII "$fake\claude.cmd" "@echo %CD%^|%*> `"$env:RUNNER_TEMP\claude-call.txt`""
+          $env:Path = "$fake;$env:Path"
+          $proj = Join-Path $env:RUNNER_TEMP 'proj dir'
+          New-Item -ItemType Directory -Force $proj | Out-Null
+          function Last-Call { (Get-Content "$env:RUNNER_TEMP\claude-call.txt" -Raw).Trim() }
+          $bin = Join-Path $env:LOCALAPPDATA 'cc-win-tools\bin'
+
+          .\install.ps1
+          Assert (Get-Command cw -ErrorAction SilentlyContinue) 'cw is available right after install'
+
+          $exe = Join-Path $bin 'cw.exe'
+          Assert ((Get-Item $exe).Length -gt 1000000) 'cw.exe downloaded'
+          Assert ((Get-Command cw).Source -eq $exe) 'cw resolves to cw.exe'
+
+          .\uninstall.ps1
+          Assert (-not (Get-Command cw -ErrorAction SilentlyContinue)) 'cw removed'

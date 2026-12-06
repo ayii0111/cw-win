@@ -1,0 +1,2 @@
+# Keep the CRLF line endings and UTF-8 BOM that Windows PowerShell 5.1 relies on.
+*.ps1 -text
